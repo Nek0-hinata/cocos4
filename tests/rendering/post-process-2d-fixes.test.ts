@@ -1,6 +1,10 @@
-import { ClearFlagBit, Color } from '../../cocos/gfx';
+import { screenAdapter } from 'pal/screen-adapter';
+import { Orientation } from '../../pal/screen-adapter/enum-type';
+import * as debugModule from '../../cocos/core/platform/debug';
+import { ClearFlagBit, Color, SurfaceTransform } from '../../cocos/gfx';
 import { Material } from '../../cocos/asset/assets';
 import { Line } from '../../cocos/particle/line';
+import { RenderWindow } from '../../cocos/render-scene/core/render-window';
 import { Node } from '../../cocos/scene-graph';
 import { BlitScreen, BlitScreenMaterial } from '../../cocos/rendering/post-process/components/blit-screen';
 import { Bloom } from '../../cocos/rendering/post-process/components/bloom';
@@ -204,5 +208,30 @@ describe('2D PostProcess & Dual-Camera Fixes', () => {
         line.sharedMaterials = [mat];
         expect(line.sharedMaterials).toEqual([mat]);
         node.destroy();
+    });
+
+    test('RenderWindow.resize maps Orientation.AUTO and Orientation.LANDSCAPE to SurfaceTransform.IDENTITY without warning', () => {
+        const warnSpy = jest.spyOn(debugModule, 'warn').mockImplementation(() => {});
+        const orientationSpy = jest.spyOn(screenAdapter, 'orientation', 'get');
+        const swapchain = {
+            width: 0,
+            height: 0,
+            resize: jest.fn((w: number, h: number) => {
+                swapchain.width = w;
+                swapchain.height = h;
+            }),
+        };
+
+        const renderWindow = new RenderWindow();
+        (renderWindow as any)._swapchain = swapchain;
+
+        for (const orientation of [Orientation.AUTO, Orientation.LANDSCAPE]) {
+            orientationSpy.mockReturnValue(orientation);
+            renderWindow.resize(720, 1280);
+        }
+
+        expect(swapchain.resize).toHaveBeenNthCalledWith(1, 720, 1280, SurfaceTransform.IDENTITY);
+        expect(swapchain.resize).toHaveBeenNthCalledWith(2, 720, 1280, SurfaceTransform.IDENTITY);
+        expect(warnSpy).not.toHaveBeenCalled();
     });
 });

@@ -43,14 +43,16 @@ export interface IRenderWindowInfo {
     externalFlag?: TextureFlags; // external texture type normal or oes
 }
 
-// NOTE: `Orientation` is a flag enum whose composite members (LANDSCAPE, AUTO) are never
-// actual runtime orientations, so this map intentionally only covers the physical ones.
-// It is therefore typed as Partial rather than a total Record<Orientation, ...>.
+// Web and minigame screen adapters can report composite orientations (LANDSCAPE, AUTO)
+// at runtime when configured for landscape or responsive auto orientation; map them to
+// IDENTITY so swapchain resize does not emit spurious warnings.
 const orientationMap: Partial<Record<Orientation, SurfaceTransform>> = {
     [Orientation.PORTRAIT]: SurfaceTransform.IDENTITY,
     [Orientation.LANDSCAPE_RIGHT]: SurfaceTransform.ROTATE_90,
     [Orientation.PORTRAIT_UPSIDE_DOWN]: SurfaceTransform.ROTATE_180,
     [Orientation.LANDSCAPE_LEFT]: SurfaceTransform.ROTATE_270,
+    [Orientation.LANDSCAPE]: SurfaceTransform.IDENTITY,
+    [Orientation.AUTO]: SurfaceTransform.IDENTITY,
 };
 
 // _windowCount is used to generate the render window Id.
