@@ -137,7 +137,7 @@ export default class TextureAnimationModule extends ParticleModuleBase {
     set numTilesX (val) {
         if (this._numTilesX !== val) {
             this._numTilesX = val;
-            this.target!.updateMaterialParams();
+            this.target?.updateMaterialParams();
         }
     }
 
@@ -154,9 +154,17 @@ export default class TextureAnimationModule extends ParticleModuleBase {
     set numTilesY (val) {
         if (this._numTilesY !== val) {
             this._numTilesY = val;
-            this.target!.updateMaterialParams();
+            this.target?.updateMaterialParams();
         }
     }
+
+    /**
+     * @en Active frame count cap for partial-row sprite sheets in WholeSheet mode (0 = numTilesX * numTilesY).
+     * @zh 整张图集模式下的有效帧数上限，用于跳过末行空白格（0 表示 numTilesX * numTilesY）。
+     */
+    @serializable
+    @displayOrder(4)
+    public frameCount = 0;
 
     /**
      * @en Texture animation type. See [[Animation]].
@@ -277,12 +285,19 @@ export default class TextureAnimationModule extends ParticleModuleBase {
      * @internal
      */
     public animate (p: Particle, dt: number): void {
+        const totalTiles = this.numTilesX * this.numTilesY;
+        if (totalTiles <= 0) {
+            p.frameIndex = 0;
+            return;
+        }
         const normalizedTime = 1 - p.remainingLifetime / p.startLifetime;
         const randStart = isCurveTwoValues(this.startFrame) ? pseudoRandom(p.randomSeed + TEXTURE_ANIMATION_RAND_OFFSET) : 0;
         const randFrame = isCurveTwoValues(this.frameOverTime) ? pseudoRandom(p.randomSeed + TEXTURE_ANIMATION_RAND_OFFSET) : 0;
-        const startFrame = this.startFrame.evaluate(normalizedTime, randStart)! / (this.numTilesX * this.numTilesY);
+        const effectiveFrames = (this.frameCount > 0 && this.frameCount < totalTiles) ? this.frameCount : totalTiles;
+        const startFrame = this.startFrame.evaluate(normalizedTime, randStart)! / effectiveFrames;
         if (this.animation === Animation.WholeSheet) {
-            p.frameIndex = repeat(this.cycleCount * (this.frameOverTime.evaluate(normalizedTime, randFrame)! + startFrame), 1);
+            const raw = repeat(this.cycleCount * (this.frameOverTime.evaluate(normalizedTime, randFrame)! + startFrame), 1);
+            p.frameIndex = effectiveFrames < totalTiles ? raw * (effectiveFrames / totalTiles) : raw;
         } else if (this.animation === Animation.SingleRow) {
             const rowLength = 1 / this.numTilesY;
             if (this.randomRow) {

@@ -117,7 +117,7 @@ CCProgram prefilter-fs %{
   in vec2 v_uv;
 
   uniform BloomUBO {
-    mediump vec4 texSize;// x: useHDRIlluminance,z: threshold, w: enableAlphaMask
+    mediump vec4 texSize;// x: useHDRIlluminance, y: softKnee, z: threshold, w: enableAlphaMask
   };
   #pragma rate outputResultMap pass
   uniform sampler2D outputResultMap; // ldr input
@@ -144,7 +144,12 @@ CCProgram prefilter-fs %{
       // color.xyz = SRGBToLinear(color.xyz);
     #endif
 
-    float contribute = step(texSize.z, luminance(color.rgb));
+    float luma = luminance(color.rgb);
+    float threshold = texSize.z;
+    float knee = max(texSize.y, 0.0) * threshold;
+    float contribute = (knee > 0.0001)
+      ? smoothstep(threshold - knee, threshold + knee, luma)
+      : step(threshold, luma);
     contribute *= mix(1.0, step(253.0 / 255.0, color.a), texSize.w);
 
     fragColor = vec4(color.xyz * contribute, 1.0);

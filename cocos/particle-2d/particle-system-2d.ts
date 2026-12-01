@@ -40,7 +40,10 @@ import { tiffReader } from './tiff-reader';
 import codec from '../../external/compression/ZipUtils';
 import type { IBatcher } from '../2d/renderer/i-batcher';
 import { assetManager, builtinResMgr } from '../asset/asset-manager';
-import { PositionType, EmitterMode, DURATION_INFINITY, START_RADIUS_EQUAL_TO_END_RADIUS, START_SIZE_EQUAL_TO_END_SIZE } from './define';
+import {
+    PositionType, EmitterMode, SheetAnimMode,
+    DURATION_INFINITY, START_RADIUS_EQUAL_TO_END_RADIUS, START_SIZE_EQUAL_TO_END_SIZE,
+} from './define';
 import { ccwindow } from '../core/global-exports';
 import type { IAssembler, MeshRenderData } from '../2d';
 import type { TextureBase } from '../asset/assets/texture-base';
@@ -187,6 +190,7 @@ export class ParticleSystem2D extends UIRenderer {
 
     static EmitterMode = EmitterMode;
     static PositionType = PositionType;
+    static SheetAnimMode = SheetAnimMode;
     static readonly DURATION_INFINITY = DURATION_INFINITY;
     static readonly START_SIZE_EQUAL_TO_END_SIZE = START_SIZE_EQUAL_TO_END_SIZE;
     static readonly START_RADIUS_EQUAL_TO_END_RADIUS = START_RADIUS_EQUAL_TO_END_RADIUS;
@@ -743,6 +747,119 @@ export class ParticleSystem2D extends UIRenderer {
     public autoRemoveOnFinish = false;
 
     /**
+     * @en Number of horizontal tiles for sprite-sheet particle animation (1 = disabled).
+     * @zh 序列帧贴图水平列数（1 表示不切分）。
+     */
+    @serializable
+    @editable
+    public sheetCols = 1;
+
+    /**
+     * @en Number of vertical tiles for sprite-sheet particle animation (1 = disabled).
+     * @zh 序列帧贴图垂直行数（1 表示不切分）。
+     */
+    @serializable
+    @editable
+    public sheetRows = 1;
+
+    /**
+     * @en Active frame count for partial-row sprite sheets (0 = full sheetCols * sheetRows).
+     * @zh 有效帧数，适配末行未填满的序列帧图集（0 表示 sheetCols * sheetRows）。
+     */
+    @serializable
+    @editable
+    public sheetFrameCount = 0;
+
+    /**
+     * @en Playback frame rate used when sheetAnimMode is SheetAnimMode.FPS.
+     * @zh 当 sheetAnimMode 为 FPS 时的序列帧播放帧率。
+     */
+    @serializable
+    @editable
+    public sheetFps = 16;
+
+    /**
+     * @en Whether FPS sprite-sheet animation loops after reaching the last frame.
+     * @zh FPS 模式下播放到末帧后是否循环。
+     */
+    @serializable
+    @editable
+    public sheetLoop = false;
+
+    /**
+     * @en Sprite-sheet animation playback mode (LIFETIME, FPS, or RANDOM_FRAME).
+     * @zh 序列帧动画播放模式（LIFETIME / FPS / RANDOM_FRAME）。
+     */
+    @type(SheetAnimMode)
+    @serializable
+    @editable
+    public sheetAnimMode = SheetAnimMode.LIFETIME;
+
+    /**
+     * @en Enable 2.5D vertical height/gravity/ground-bounce simulation (visual Y offset += height).
+     * @zh 启用 2.5D 高度与地面弹跳模拟（渲染时 Y 叠加高度偏移）。
+     */
+    @serializable
+    @editable
+    public enableBounce = false;
+
+    /**
+     * @en Downward Z-height gravity (px/s^2) when enableBounce is true.
+     * @zh 2.5D 高度重力加速度（正值向下）。
+     */
+    @serializable
+    @editable
+    public bounceGravity = 420;
+
+    /**
+     * @en Restitution factor [0..1] applied to vertical velocity on ground impact.
+     * @zh 触地反弹时的垂直速度衰减系数 [0..1]。
+     */
+    @serializable
+    @editable
+    public bounceDamping = 0.55;
+
+    /**
+     * @en Horizontal velocity and spin retention [0..1] applied on each ground bounce.
+     * @zh 触地反弹时的水平速度与自转保留系数 [0..1]。
+     */
+    @serializable
+    @editable
+    public bounceFriction = 0.78;
+
+    /**
+     * @en Initial Z height above ground when enableBounce is true.
+     * @zh 启用弹跳时的初始离地高度。
+     */
+    @serializable
+    @editable
+    public startHeight = 0;
+
+    /**
+     * @en Variance of initial Z height.
+     * @zh 初始离地高度的随机变化量。
+     */
+    @serializable
+    @editable
+    public startHeightVar = 0;
+
+    /**
+     * @en Initial upward Z velocity when enableBounce is true.
+     * @zh 启用弹跳时的初始向上速度。
+     */
+    @serializable
+    @editable
+    public startHeightVel = 120;
+
+    /**
+     * @en Variance of initial upward Z velocity.
+     * @zh 初始向上速度的随机变化量。
+     */
+    @serializable
+    @editable
+    public startHeightVelVar = 40;
+
+    /**
      * @en Play particle in edit mode.
      * @zh 在编辑器模式下预览粒子，启用后选中粒子时，粒子将自动播放。
      */
@@ -900,12 +1017,35 @@ export class ParticleSystem2D extends UIRenderer {
     // APIS
 
     /**
+     * @en Emit a burst of particles immediately at the given position (or emitter position).
+     * @zh 在指定坐标（或发射器当前位置）立即爆发发射一批粒子。
+     * @param count Number of particles to emit.
+     * @param pos Optional emission origin (world coords in FREE mode, parent-local in RELATIVE, local in GROUPED).
+     * @returns Actual number of emitted particles (capped by totalParticles).
+     */
+    public emitBurst (count: number, pos?: Vec2 | { x: number; y: number }): number {
+        const n = Math.max(0, Math.floor(count));
+        if (n <= 0) {
+            return 0;
+        }
+        if (this._spriteFrame && !this._renderSpriteFrame) {
+            this._applySpriteFrame();
+        }
+        this._stopped = false;
+        const emitted = this._simulator.emitBurst(n, pos);
+        if (emitted > 0) {
+            this._markForUpdateRenderData();
+        }
+        return emitted;
+    }
+
+    /**
      * @en Add a particle to the emitter.
      * @zh 添加一个粒子到发射器中。
      * @return {Boolean}
      */
     public addParticle (): void {
-        // Not implemented
+        this.emitBurst(1);
     }
 
     /**

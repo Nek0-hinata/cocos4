@@ -43,6 +43,7 @@ export {
 
 export { SubEmitter, SubEmitterEvent } from './sub-emitter';
 export { ForceFieldModule } from './animator/force-field';
+export { default as TextureAnimationModule } from './animator/texture-animation';
 export * from './deprecated';
 
 cclegacy.ParticleUtils = ParticleUtils;

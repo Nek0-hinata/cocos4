@@ -18,6 +18,8 @@ export class Bloom extends PostProcessSetting {
     @serializable
     protected _threshold = 0.8;
     @serializable
+    protected _softKnee = 0.0;
+    @serializable
     protected _iterations = 3;
     @serializable
     protected _intensity = 2.3;
@@ -49,6 +51,21 @@ export class Bloom extends PostProcessSetting {
     }
     get threshold (): number {
         return this._threshold;
+    }
+
+    /**
+     * @en Soft-knee transition width [0..1] around threshold (0 = hard step, 0.15-0.3 = smooth anti-shimmer HD-2D glow).
+     * @zh 阈值过渡柔和度 [0..1]（0 为硬切，0.15-0.3 可消除像素高亮闪烁）。
+     */
+    @tooltip('i18n:bloom.softKnee')
+    @slide
+    @range([0, 1, 0.01])
+    @type(CCFloat)
+    set softKnee (value: number) {
+        this._softKnee = value;
+    }
+    get softKnee (): number {
+        return this._softKnee;
     }
 
     @tooltip('i18n:bloom.iterations')

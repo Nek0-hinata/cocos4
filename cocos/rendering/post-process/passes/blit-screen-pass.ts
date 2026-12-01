@@ -16,9 +16,11 @@ export class BlitScreenPass extends SettingPass {
     effectName = 'pipeline/post-process/blit-screen';
 
     outputName = outputNames[0];
+    private _cameraOutputNames: Map<number, string> = new Map();
 
     slotName (camera: Camera, index = 0): string {
-        return this.outputName;
+        const cameraID = getCameraUniqueID(camera);
+        return this._cameraOutputNames.get(cameraID) || this.outputName;
     }
 
     checkEnable (camera: Camera): boolean {
@@ -34,18 +36,16 @@ export class BlitScreenPass extends SettingPass {
 
         let input0 = this.lastPass!.slotName(camera, 0);
 
-        let slotIdx = 0;
         const materials = this.setting.activeMaterials;
         for (let i = 0; i < materials.length; i++) {
             const material = materials[i];
             passContext.material = material;
 
-            const slotName = `${outputNames[slotIdx]}${cameraID}`;
-            slotIdx = (++slotIdx) % 2;
+            const slotName = `BlitScreenColor_${i}_${cameraID}`;
 
             passContext
                 .updatePassViewPort()
-                .addRenderPass('post-process', `${this.name}${cameraID}${slotIdx}`)
+                .addRenderPass('post-process', `${this.name}${cameraID}_${i}`)
                 .setPassInput(input0, 'inputTexture')
                 .addRasterView(slotName, Format.RGBA8)
                 .blitScreen(0)
@@ -55,5 +55,6 @@ export class BlitScreenPass extends SettingPass {
         }
 
         this.outputName = input0;
+        this._cameraOutputNames.set(cameraID, input0);
     }
 }

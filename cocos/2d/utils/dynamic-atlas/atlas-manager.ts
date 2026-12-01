@@ -52,6 +52,7 @@ export class DynamicAtlasManager extends System {
     private _textureSize = 2048;
     private _maxFrameSize = 512;
     private _textureBleeding = true;
+    private _allowCustomMaterialPacking = false;
 
     private _enabled = false;
 
@@ -120,6 +121,18 @@ export class DynamicAtlasManager extends System {
     }
     set textureBleeding (enable) {
         this._textureBleeding = enable;
+    }
+
+    /**
+     * @en Whether sprites using a customMaterial may still be packed into the dynamic atlas
+     * (default false to prevent atlas UV bleed in custom shaders).
+     * @zh 是否允许带有 customMaterial 的精灵进入动态合图（默认关闭，防止自定义 Shader 采样图集导致 UV 串色）。
+     */
+    get allowCustomMaterialPacking (): boolean {
+        return this._allowCustomMaterialPacking;
+    }
+    set allowCustomMaterialPacking (enable: boolean) {
+        this._allowCustomMaterialPacking = enable;
     }
 
     /**
@@ -285,6 +298,7 @@ export class DynamicAtlasManager extends System {
      */
     public packToDynamicAtlas (comp, frame: SpriteFrame | null): void {
         if (EDITOR_NOT_IN_PREVIEW || !this._enabled) return;
+        if (!this._allowCustomMaterialPacking && comp && comp.customMaterial) return;
 
         if (frame && !frame.original && frame.packable && frame.texture && frame.texture.width > 0 && frame.texture.height > 0) {
             const packedFrame = this.insertSpriteFrame(frame);

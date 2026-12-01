@@ -24,7 +24,7 @@
 
 import { Vec2, Color, js, random, IColorLike, Vec4, clamp, toRadian, toDegree } from '../core';
 import { vfmtPosUvColor, getComponentPerVertex } from '../2d/renderer/vertex-format';
-import { PositionType, EmitterMode, START_SIZE_EQUAL_TO_END_SIZE, START_RADIUS_EQUAL_TO_END_RADIUS } from './define';
+import { PositionType, EmitterMode, SheetAnimMode, START_SIZE_EQUAL_TO_END_SIZE, START_RADIUS_EQUAL_TO_END_RADIUS } from './define';
 import type { ParticleSystem2D } from './particle-system-2d';
 import type { MeshRenderData } from '../2d/renderer/render-data';
 import type { Particle2DAssembler } from './particle-system-2d-assembler';
@@ -59,6 +59,10 @@ class Particle {
     public rotation = 0;
     public deltaRotation = 0;
     public timeToLive = 0;
+    public startLife = 0;
+    public frameIndex = 0;
+    public height = 0;
+    public heightVel = 0;
     public drawPos = new Vec2(0, 0);
     public aspectRatio = 1;
     // Mode A
@@ -91,6 +95,10 @@ const pool = new ParticlePool((par: Particle): void => {
     par.rotation = 0;
     par.deltaRotation = 0;
     par.timeToLive = 0;
+    par.startLife = 0;
+    par.frameIndex = 0;
+    par.height = 0;
+    par.heightVel = 0;
     par.drawPos.set(Vec2.ZERO);
     par.aspectRatio = 1;
     // Mode A
@@ -103,6 +111,53 @@ const pool = new ParticlePool((par: Particle): void => {
     par.radius = 0;
     par.deltaRadius = 0;
 }, 1024);
+
+function writeTileUV (
+    uv: number[],
+    vbuf: Float32Array,
+    offset: number,
+    frameIndex: number,
+    cols: number,
+    rows: number,
+): void {
+    const col = frameIndex % cols;
+    const row = Math.floor(frameIndex / cols);
+    const s0 = col / cols;
+    const s1 = (col + 1) / cols;
+    const t0 = row / rows;
+    const t1 = (row + 1) / rows;
+
+    const blU = uv[0];
+    const blV = uv[1];
+    const brU = uv[2];
+    const brV = uv[3];
+    const tlU = uv[4];
+    const tlV = uv[5];
+    const trU = uv[6];
+    const trV = uv[7];
+
+    const top0U = tlU + (trU - tlU) * s0;
+    const top0V = tlV + (trV - tlV) * s0;
+    const top1U = tlU + (trU - tlU) * s1;
+    const top1V = tlV + (trV - tlV) * s1;
+    const bot0U = blU + (brU - blU) * s0;
+    const bot0V = blV + (brV - blV) * s0;
+    const bot1U = blU + (brU - blU) * s1;
+    const bot1V = blV + (brV - blV) * s1;
+
+    // bl (s0, t1)
+    vbuf[offset + 3] = top0U + (bot0U - top0U) * t1;
+    vbuf[offset + 4] = top0V + (bot0V - top0V) * t1;
+    // br (s1, t1)
+    vbuf[offset + 12] = top1U + (bot1U - top1U) * t1;
+    vbuf[offset + 13] = top1V + (bot1V - top1V) * t1;
+    // tl (s0, t0)
+    vbuf[offset + 21] = top0U + (bot0U - top0U) * t0;
+    vbuf[offset + 22] = top0V + (bot0V - top0V) * t0;
+    // tr (s1, t0)
+    vbuf[offset + 30] = top1U + (bot1U - top1U) * t0;
+    vbuf[offset + 31] = top1V + (bot1V - top1V) * t0;
+}
 
 export class Simulator {
     public particles: Particle[] = [];
@@ -158,6 +213,7 @@ export class Simulator {
         // no negative life. prevent division by 0
         particle.timeToLive = psys.life + psys.lifeVar * (random() - 0.5) * 2;
         const timeToLive = particle.timeToLive = Math.max(0, particle.timeToLive);
+        particle.startLife = Math.max(0.0001, timeToLive);
 
         // position
         particle.pos.x = psys.sourcePos.x + psys.posVar.x * (random() - 0.5) * 2;
@@ -204,8 +260,28 @@ export class Simulator {
         particle.startPos.x = pos.x;
         particle.startPos.y = pos.y;
 
-        // aspect ratio
-        particle.aspectRatio = psys.aspectRatio || 1;
+        // aspect ratio & sprite-sheet animation state
+        const sheetCols = Math.max(1, Math.floor(psys.sheetCols || 1));
+        const sheetRows = Math.max(1, Math.floor(psys.sheetRows || 1));
+        const totalTiles = sheetCols * sheetRows;
+        const frameCount = psys.sheetFrameCount > 0
+            ? Math.min(Math.floor(psys.sheetFrameCount), totalTiles)
+            : totalTiles;
+        particle.aspectRatio = totalTiles > 1
+            ? (psys.aspectRatio || 1) * (sheetRows / sheetCols)
+            : (psys.aspectRatio || 1);
+        particle.frameIndex = (totalTiles > 1 && psys.sheetAnimMode === SheetAnimMode.RANDOM_FRAME)
+            ? Math.floor(random() * frameCount)
+            : 0;
+
+        // 2.5D height / bounce initial state
+        if (psys.enableBounce) {
+            particle.height = Math.max(0, psys.startHeight + psys.startHeightVar * (random() - 0.5) * 2);
+            particle.heightVel = psys.startHeightVel + psys.startHeightVelVar * (random() - 0.5) * 2;
+        } else {
+            particle.height = 0;
+            particle.heightVel = 0;
+        }
 
         // direction
         const a = toRadian(psys.angle + this._worldRotation + psys.angleVar * (random() - 0.5) * 2);
@@ -234,6 +310,48 @@ export class Simulator {
             particle.angle = a;
             particle.degreesPerSecond = toRadian(psys.rotatePerS + psys.rotatePerSVar * (random() - 0.5) * 2);
         }
+    }
+
+    public emitBurst (count: number, pos?: { x: number; y: number }): number {
+        const psys = this.sys;
+        const node = psys.node;
+        node.updateWorldTransform();
+        if (psys.positionType === PositionType.FREE) {
+            this._worldRotation = getWorldRotation(node);
+            if (pos) {
+                _pos.x = pos.x;
+                _pos.y = pos.y;
+            } else {
+                const m = node.worldMatrix;
+                _pos.x = m.m12;
+                _pos.y = m.m13;
+            }
+        } else if (psys.positionType === PositionType.RELATIVE) {
+            this._worldRotation = node.eulerAngles.z;
+            _pos.x = pos ? pos.x : node.position.x;
+            _pos.y = pos ? pos.y : node.position.y;
+        } else {
+            this._worldRotation = 0;
+            _pos.x = pos ? pos.x : 0;
+            _pos.y = pos ? pos.y : 0;
+        }
+
+        this.finished = false;
+        if (!this.active) {
+            this.readyToPlay = false;
+        }
+
+        let emitted = 0;
+        while (emitted < count && this.particles.length < psys.totalParticles) {
+            this.emitParticle(_pos);
+            if (psys.positionType === PositionType.GROUPED && pos) {
+                const p = this.particles[this.particles.length - 1];
+                p.pos.x += pos.x;
+                p.pos.y += pos.y;
+            }
+            emitted++;
+        }
+        return emitted;
     }
 
     public updateUVs (force?: boolean): void {
@@ -387,7 +505,15 @@ export class Simulator {
         this.requestData(particleCount * 4, particleCount * 6);
 
         // Fill up uvs
-        if (particleCount > this.uvFilled) {
+        const sheetCols = Math.max(1, Math.floor(psys.sheetCols || 1));
+        const sheetRows = Math.max(1, Math.floor(psys.sheetRows || 1));
+        const useSheetAnim = sheetCols > 1 || sheetRows > 1;
+        const totalTiles = sheetCols * sheetRows;
+        const sheetFrameCount = psys.sheetFrameCount > 0
+            ? Math.min(Math.floor(psys.sheetFrameCount), totalTiles)
+            : totalTiles;
+        const baseUv = this.sys._renderSpriteFrame ? this.sys._renderSpriteFrame.uv : null;
+        if (!useSheetAnim && particleCount > this.uvFilled) {
             this.updateUVs();
         }
 
@@ -464,15 +590,52 @@ export class Simulator {
                 // angle
                 particle.rotation += particle.deltaRotation * dt;
 
+                // 2.5D vertical height / bounce
+                if (psys.enableBounce) {
+                    particle.heightVel -= psys.bounceGravity * dt;
+                    particle.height += particle.heightVel * dt;
+                    if (particle.height <= 0) {
+                        particle.height = 0;
+                        if (particle.heightVel < 0) {
+                            const damping = clamp(psys.bounceDamping, 0, 1);
+                            const friction = clamp(psys.bounceFriction, 0, 1);
+                            particle.heightVel = -particle.heightVel * damping;
+                            if (particle.heightVel < 8) {
+                                particle.heightVel = 0;
+                            }
+                            particle.dir.multiplyScalar(friction);
+                            particle.deltaRotation *= friction;
+                        }
+                    }
+                }
+
                 // update values in quad buffer
                 const newPos = _tpa;
                 newPos.set(particle.pos);
                 if (psys.positionType !== PositionType.GROUPED) {
                     newPos.add(particle.startPos);
                 }
+                if (psys.enableBounce) {
+                    newPos.y += particle.height;
+                }
 
                 const offset = formatBytes * particleIdx * 4;
                 this.updateParticleBuffer(particle, newPos, renderData, offset);
+
+                if (useSheetAnim && baseUv && baseUv.length >= 8) {
+                    let frameIdx = 0;
+                    if (psys.sheetAnimMode === SheetAnimMode.FPS) {
+                        const age = Math.max(0, particle.startLife - particle.timeToLive);
+                        const raw = Math.floor(age * Math.max(0.001, psys.sheetFps));
+                        frameIdx = psys.sheetLoop ? (raw % sheetFrameCount) : Math.min(sheetFrameCount - 1, raw);
+                    } else if (psys.sheetAnimMode === SheetAnimMode.RANDOM_FRAME) {
+                        frameIdx = clamp(particle.frameIndex, 0, sheetFrameCount - 1);
+                    } else {
+                        const progress = clamp(1 - particle.timeToLive / particle.startLife, 0, 0.999999);
+                        frameIdx = Math.floor(progress * sheetFrameCount);
+                    }
+                    writeTileUV(baseUv, renderData.vData, offset, frameIdx, sheetCols, sheetRows);
+                }
 
                 // update particle counter
                 ++particleIdx;

@@ -733,8 +733,15 @@ export class ParticleSystem extends ModelRenderer {
     }
 
     public set textureAnimationModule (val) {
-        if (!val) return;
+        if (!val || val === this._textureAnimationModule) return;
+        if (this._textureAnimationModule) {
+            this.processor?.enableModule(this._textureAnimationModule.name, false, this._textureAnimationModule);
+            this._textureAnimationModule.target = null;
+        }
         this._textureAnimationModule = val;
+        val.bindTarget(this.processor);
+        this.processor?.enableModule(val.name, val.enable, val);
+        this.processor?.updateMaterialParams();
     }
 
     @type(ForceFieldModule)

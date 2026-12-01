@@ -98,3 +98,25 @@ export const PositionType = Enum({
      */
     GROUPED: 2,
 });
+
+/**
+ * @en Sprite-sheet tile animation playback mode for 2D particles.
+ * @zh 2D 粒子序列帧贴图动画模式。
+ */
+export const SheetAnimMode = Enum({
+    /**
+     * @en Advance from frame 0 to frameCount - 1 linearly across each particle's lifetime.
+     * @zh 按粒子生命周期线性播放序列帧。
+     */
+    LIFETIME: 0,
+    /**
+     * @en Advance frames at sheetFps (optionally looping when sheetLoop is enabled).
+     * @zh 按固定帧率 sheetFps 播放序列帧。
+     */
+    FPS: 1,
+    /**
+     * @en Pick one random static tile frame per particle on emission.
+     * @zh 发射时为每个粒子随机挑选一帧固定显示。
+     */
+    RANDOM_FRAME: 2,
+});

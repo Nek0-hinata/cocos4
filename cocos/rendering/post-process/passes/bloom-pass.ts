@@ -52,7 +52,8 @@ export class BloomPass extends SettingPass {
         let shadingScale = 1 / 2;
         const enableAlphaMask = setting.enableAlphaMask ? 1 : 0;
         const useHDRIntensity = setting.useHdrIlluminance ? 1 : 0;
-        passContext.material.setProperty('texSize', new Vec4(useHDRIntensity, 0, setting.threshold, enableAlphaMask), 0);
+        const softKnee = Math.max(0, Math.min(1, setting.softKnee || 0));
+        passContext.material.setProperty('texSize', new Vec4(useHDRIntensity, softKnee, setting.threshold, enableAlphaMask), 0);
         passContext
             .updatePassViewPort(shadingScale)
             .addRenderPass('bloom-prefilter', `bloom-prefilter${cameraID}`)
