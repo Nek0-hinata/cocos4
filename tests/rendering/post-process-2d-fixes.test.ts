@@ -1,5 +1,7 @@
 import { ClearFlagBit, Color } from '../../cocos/gfx';
 import { Material } from '../../cocos/asset/assets';
+import { Line } from '../../cocos/particle/line';
+import { Node } from '../../cocos/scene-graph';
 import { BlitScreen, BlitScreenMaterial } from '../../cocos/rendering/post-process/components/blit-screen';
 import { Bloom } from '../../cocos/rendering/post-process/components/bloom';
 import { PostProcess } from '../../cocos/rendering/post-process/components/post-process';
@@ -191,5 +193,16 @@ describe('2D PostProcess & Dual-Camera Fixes', () => {
         blit.materials = [entry];
         blit.onLoad();
         expect(blit.activeMaterials).toEqual([mat]);
+    });
+
+    test('Line.sharedMaterials getter and setter delegate to Renderer descriptor without Babel loose-mode failure', () => {
+        const node = new Node('LineTest');
+        const line = node.addComponent(Line);
+        expect(Array.isArray(line.sharedMaterials)).toBe(true);
+
+        const mat = new Material();
+        line.sharedMaterials = [mat];
+        expect(line.sharedMaterials).toEqual([mat]);
+        node.destroy();
     });
 });

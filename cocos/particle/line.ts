@@ -30,7 +30,9 @@ import { LineModel } from './models/line-model';
 import { builtinResMgr } from '../asset/asset-manager';
 import CurveRange from './animator/curve-range';
 import GradientRange from './animator/gradient-range';
-import { ModelRenderer } from '../misc';
+import { ModelRenderer, Renderer } from '../misc';
+
+const superMaterials = Object.getOwnPropertyDescriptor(Renderer.prototype, 'sharedMaterials')!;
 
 const CC_USE_WORLD_SPACE = 'CC_USE_WORLD_SPACE';
 const CC_USE_WORLD_SCALE = 'CC_USE_WORLD_SCALE';
@@ -81,11 +83,12 @@ export class Line extends ModelRenderer {
     @visible(false)
     @serializable
     get sharedMaterials (): (Material | null)[] {
-        return super.sharedMaterials;
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-return
+        return superMaterials.get!.call(this);
     }
 
     set sharedMaterials (val) {
-        super.sharedMaterials = val;
+        superMaterials.set!.call(this, val);
     }
 
     @serializable
