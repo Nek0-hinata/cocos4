@@ -44,13 +44,14 @@ export class BloomPass extends SettingPass {
         passContext.material = this.material;
 
         const setting = this.setting;
+        const iterations = Math.max(1, Math.min(MAX_BLOOM_FILTER_PASS_NUM, Math.floor(setting.iterations)));
 
         const input = this.lastPass!.slotName(camera, 0);
         const output = `BLOOM_PREFILTER_COLOR${cameraID}`;
         // prefilter pass
         let shadingScale = 1 / 2;
-        const enableAlphaMask = setting.enableAlphaMask as unknown as number;
-        const useHDRIntensity = setting.useHdrIlluminance as unknown as number;
+        const enableAlphaMask = setting.enableAlphaMask ? 1 : 0;
+        const useHDRIntensity = setting.useHdrIlluminance ? 1 : 0;
         passContext.material.setProperty('texSize', new Vec4(useHDRIntensity, 0, setting.threshold, enableAlphaMask), 0);
         passContext
             .updatePassViewPort(shadingScale)
@@ -62,7 +63,7 @@ export class BloomPass extends SettingPass {
             .version();
 
         // down sampler pass
-        for (let i = 0; i < setting.iterations; ++i) {
+        for (let i = 0; i < iterations; ++i) {
             const texSize = new Vec4(passViewport.width, passViewport.height, 0, 0);
             const bloomPassDownSampleRTName = `dsBloomPassDownSampleColor${cameraName}${i}`;
             const downSamplerInput = i === 0 ? output : `dsBloomPassDownSampleColor${cameraName}${i - 1}`;
@@ -70,7 +71,7 @@ export class BloomPass extends SettingPass {
             shadingScale /= 2;
             passContext
                 .updatePassViewPort(shadingScale)
-                .addRenderPass(`bloom-upsample${i}`, `bloom-upsample${i}${cameraID}`)
+                .addRenderPass(`bloom-downsample${i}`, `bloom-downsample${i}${cameraID}`)
                 .setPassInput(downSamplerInput, 'bloomTexture')
                 .addRasterView(bloomPassDownSampleRTName, Format.RGBA8)
                 .blitScreen(BLOOM_DOWNSAMPLEPASS_INDEX + i)
@@ -78,16 +79,16 @@ export class BloomPass extends SettingPass {
         }
 
         // up sampler pass
-        for (let i = 0; i < setting.iterations; ++i) {
+        for (let i = 0; i < iterations; ++i) {
             const texSize = new Vec4(passViewport.width, passViewport.height, 0, 0);
-            const bloomPassUpSampleRTName = `dsBloomPassUpSampleColor${cameraName}${setting.iterations - 1 - i}`;
-            const upSamplerInput = i === 0 ? `dsBloomPassDownSampleColor${cameraName}${setting.iterations - 1}`
-                : `dsBloomPassUpSampleColor${cameraName}${setting.iterations - i}`;
+            const bloomPassUpSampleRTName = `dsBloomPassUpSampleColor${cameraName}${iterations - 1 - i}`;
+            const upSamplerInput = i === 0 ? `dsBloomPassDownSampleColor${cameraName}${iterations - 1}`
+                : `dsBloomPassUpSampleColor${cameraName}${iterations - i}`;
             passContext.material.setProperty('texSize', texSize, BLOOM_UPSAMPLEPASS_INDEX + i);
             shadingScale *= 2;
             passContext
                 .updatePassViewPort(shadingScale)
-                .addRenderPass(`bloom-downsample${i}`, `bloom-downsample${i}${cameraID}`)
+                .addRenderPass(`bloom-upsample${i}`, `bloom-upsample${i}${cameraID}`)
                 .setPassInput(upSamplerInput, 'bloomTexture')
                 .addRasterView(bloomPassUpSampleRTName, Format.RGBA8)
                 .blitScreen(BLOOM_UPSAMPLEPASS_INDEX + i)

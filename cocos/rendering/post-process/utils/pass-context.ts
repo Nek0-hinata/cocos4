@@ -166,11 +166,11 @@ export class PassContext {
         area.height = Math.floor(area.height);
     }
     updatePassViewPort (shadingScale = 1, offsetScale = 0): PassContext {
-        this.passViewport.width = this.viewport.width * shadingScale;
-        this.passViewport.height = this.viewport.height * shadingScale;
+        this.passViewport.width = Math.max(1, Math.floor(this.viewport.width * shadingScale));
+        this.passViewport.height = Math.max(1, Math.floor(this.viewport.height * shadingScale));
 
-        this.passViewport.x = this.viewport.x * offsetScale;
-        this.passViewport.y = this.viewport.y * offsetScale;
+        this.passViewport.x = Math.floor(this.viewport.x * offsetScale);
+        this.passViewport.y = Math.floor(this.viewport.y * offsetScale);
         return this;
     }
 

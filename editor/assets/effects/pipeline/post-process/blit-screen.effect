@@ -17,7 +17,7 @@ CCEffect %{
           blendSrc: one
           blendDst: one_minus_src_alpha
           blendSrcAlpha: one
-          blendDstAlpha: zero
+          blendDstAlpha: one_minus_src_alpha
 }%
 
 

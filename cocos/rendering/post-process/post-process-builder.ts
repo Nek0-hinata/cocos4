@@ -188,7 +188,11 @@ export class PostProcessBuilder implements PipelineBuilder  {
 
             ppl.addBuiltinReflectionProbePass(camera);
 
-            passContext.postProcess = camera.postProcess || globalPP;
+            passContext.isFinalPass = false;
+            const pipelineName = this.getCameraPipelineName(camera);
+            passContext.postProcess = (camera.usePostProcess || pipelineName !== 'default')
+                ? (camera.postProcess || globalPP)
+                : undefined;
 
             director.root!.pipelineEvent.emit(PipelineEventType.RENDER_CAMERA_BEGIN, camera);
 
@@ -198,10 +202,8 @@ export class PostProcessBuilder implements PipelineBuilder  {
 
     getCameraPipelineName (camera: Camera): string {
         let pipelineName = camera.pipeline;
-        if (!pipelineName && camera.usePostProcess) {
-            pipelineName = 'forward';
-        } else {
-            pipelineName = 'default';
+        if (!pipelineName || !this.pipelines.has(pipelineName)) {
+            pipelineName = camera.usePostProcess ? 'forward' : 'default';
         }
         return pipelineName;
     }

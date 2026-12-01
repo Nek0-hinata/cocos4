@@ -5,7 +5,7 @@ import { ccclass, disallowMultiple, executeInEditMode, help, menu } from '../../
 import { PostProcessSetting } from './post-process-setting';
 
 @ccclass('cc.BlitScreenMaterial')
-class BlitScreenMaterial {
+export class BlitScreenMaterial {
     @property(Material)
     @serializable
     protected _material: Material | undefined;
@@ -80,6 +80,8 @@ export class BlitScreen extends PostProcessSetting {
     }
 
     onLoad (): void {
-        this.updateActiveMaterials();
+        if (this._materials.length > 0) {
+            this.updateActiveMaterials();
+        }
     }
 }
